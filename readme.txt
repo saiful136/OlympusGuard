@@ -1,12 +1,12 @@
 === OlympusGuard – CAPTCHA & Spam Protection with Cloudflare Turnstile ===
 Contributors: saiful136
-Tags: turnstile, captcha, cloudflare turnstile, spam protection
+Tags: turnstile, captcha, cloudflare turnstile, spam protection, reCAPTCHA 
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 1.0.0
-License: GPLv2
-License URI: https://www.gnu.org/licenses/gpl-2.0.html
+License: GPLv3
+License URI: https://www.gnu.org/licenses/gpl-3.0.en.html
 
 Add Cloudflare Turnstile to your WordPress site as a free alternative to Google reCAPTCHA and protect your site from spam and bots.
 
