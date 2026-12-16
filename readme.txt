@@ -5,7 +5,7 @@ Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 8.1
 Stable tag: 1.0.0
-License: GPL-2.0-or-later
+License: GPLv2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Add Cloudflare Turnstile to your WordPress site as a free alternative to Google reCAPTCHA and protect your site from spam and bots.
