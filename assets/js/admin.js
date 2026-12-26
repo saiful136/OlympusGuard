@@ -418,6 +418,7 @@
 				if (savedKeys) {
 					removeWidget();
 					persisted = true;
+					$('[data-test-warning]').hidden = !result.test_mode;
 					notice(ui.verified, 'success');
 					$('[name="site"]').value = data.site;
 					secret.dataset.stored = '1';

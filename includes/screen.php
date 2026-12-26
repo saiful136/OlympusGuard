@@ -62,6 +62,7 @@ echo esc_html(
 <button type="button" data-eye aria-controls="olympusguard-secret" aria-label="<?php esc_attr_e( 'Show secret key', 'olympusguard' ); ?>" data-hide="<?php esc_attr_e( 'Hide secret key', 'olympusguard' ); ?>"><span class="dashicons dashicons-visibility" aria-hidden="true"></span></button>
 <?php endif; ?>
 </div>
+<p class="olympusguard-alert" role="alert" data-test-warning <?php echo $olympusguard_ready && Turnstile::is_test_site_key( $olympusguard_site ) ? '' : 'hidden'; ?>><?php esc_html_e( 'Test keys are active. Switch to live keys for bot protection.', 'olympusguard' ); ?></p>
 <div class="olympusguard-verification">
 	<span role="status" data-status class="<?php echo $olympusguard_ready ? 'olympusguard-ok' : ''; ?>"><?php echo $olympusguard_ready ? esc_html__( 'Keys successfully verified.', 'olympusguard' ) : esc_html__( 'Not verified', 'olympusguard' ); ?></span>
 	<div data-challenge hidden></div>
@@ -207,7 +208,7 @@ echo esc_html(
 			echo wp_kses_post(
 				sprintf(
 					/* translators: %s: URL of the Cloudflare Turnstile test key documentation. */
-					__( 'You can test Cloudflare Turnstile protection on a local or development site using Cloudflare’s test keys. You can find the test keys on the <a href="%s">Turnstile Test Key page</a>.', 'olympusguard' ),
+					__( 'You can test Cloudflare Turnstile protection on any site using Cloudflare’s test keys. Use live keys for bot protection. You can find the test keys on the <a href="%s">Turnstile Test Key page</a>.', 'olympusguard' ),
 					// phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- The test key documentation opens only when an administrator clicks the link.
 					esc_url( 'https://developers.cloudflare.com/turnstile/troubleshooting/testing/' )
 				)

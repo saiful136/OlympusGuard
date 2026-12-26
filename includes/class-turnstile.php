@@ -30,6 +30,22 @@ final class Turnstile {
 	}
 
 	/**
+	 * Checks whether a site key belongs to Cloudflare's public test widgets.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $site_key Public widget key.
+	 * @return bool Whether the widget uses a test key.
+	 */
+	public static function is_test_site_key( string $site_key ): bool {
+		return in_array(
+			$site_key,
+			array( '1x00000000000000000000AA', '2x00000000000000000000AB', '1x00000000000000000000BB', '2x00000000000000000000BB', '3x00000000000000000000FF' ),
+			true
+		);
+	}
+
+	/**
 	 * Checks the token, hostname and action with Cloudflare.
 	 *
 	 * @since 1.0.0
@@ -44,12 +60,7 @@ final class Turnstile {
 		if ( ! is_string( $token ) || '' === $token || strlen( $token ) > 2048 || ! Config::valid( $keys[0] ) || ! Config::valid( $keys[1] ) ) {
 			return $failure;
 		}
-		// Never allow the public Cloudflare testing credentials on production sites.
-		$test_site   = in_array(
-			$keys[0],
-			array( '1x00000000000000000000AA', '2x00000000000000000000AB', '1x00000000000000000000BB', '2x00000000000000000000BB', '3x00000000000000000000FF' ),
-			true
-		);
+		$test_site   = self::is_test_site_key( $keys[0] );
 		$test_secret = in_array(
 			$keys[1],
 			array( '1x0000000000000000000000000000000AA', '2x0000000000000000000000000000000AA', '3x0000000000000000000000000000000AA' ),
@@ -57,10 +68,6 @@ final class Turnstile {
 		);
 		if ( $test_site !== $test_secret ) {
 			return $failure;
-		}
-		$dummy = $test_site && $test_secret;
-		if ( $dummy && ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
-			return new \WP_Error( 'olympusguard_test', __( 'Test keys require a local or development environment.', 'olympusguard' ), array( 'status' => 400 ) );
 		}
 		if ( 'olympusguard_setup' !== $action && self::limited() ) {
 			return new \WP_Error( 'olympusguard_limit', __( 'Too many verification requests. Please try again shortly.', 'olympusguard' ), array( 'status' => 429 ) );
@@ -104,7 +111,7 @@ final class Turnstile {
 			return $failure;
 		}
 		$host = Config::hostname( $data['hostname'] ?? '' );
-		if ( $dummy ) {
+		if ( $test_site ) {
 			return 'example.com' === $host ? true : $failure;
 		}
 		$hosts = array( wp_parse_url( get_option( 'home' ), PHP_URL_HOST ), wp_parse_url( get_option( 'siteurl' ), PHP_URL_HOST ) );

@@ -420,7 +420,7 @@ final class Forms {
 		if ( is_wp_error( $result ) ) {
 			self::$failure = match ( $result->get_error_code() ) {
 				'olympusguard_limit' => $result->get_error_message(),
-				'olympusguard_connection', 'olympusguard_secret', 'olympusguard_domain', 'olympusguard_test' => Config::unavailable_message(),
+				'olympusguard_connection', 'olympusguard_secret', 'olympusguard_domain' => Config::unavailable_message(),
 				default => '',
 			};
 		}

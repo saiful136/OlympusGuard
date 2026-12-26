@@ -248,8 +248,9 @@ final class Api {
 			}
 		}
 		return array(
-			'saved'    => true,
-			'settings' => $changes,
+			'saved'     => true,
+			'test_mode' => null !== $keys && Turnstile::is_test_site_key( $keys[0] ),
+			'settings'  => $changes,
 		);
 	}
 }
