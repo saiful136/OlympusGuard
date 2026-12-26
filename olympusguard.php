@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: OlympusGuard – CAPTCHA & Spam Protection with Cloudflare Turnstile
+ * Plugin Name: OlympusGuard
  * Description: Add Cloudflare Turnstile to your WordPress site and protect it from spam and bots.
  * Version: 1.0.0
  * Author: Saiful Islam
