@@ -117,7 +117,7 @@ final class Turnstile {
 		 */
 		$hosts = array_map( array( Config::class, 'hostname' ), (array) apply_filters( 'olympusguard_allowed_hostnames', $hosts ) );
 		if ( ! $host || ! in_array( $host, $hosts, true ) ) {
-			return new \WP_Error( 'olympusguard_domain', __( 'Wrong keys. Try again.', 'olympusguard' ), array( 'status' => 400 ) );
+			return new \WP_Error( 'olympusguard_domain', __( 'Domain mismatch. Check your WordPress and Turnstile settings.', 'olympusguard' ), array( 'status' => 400 ) );
 		}
 		return ( $data['action'] ?? null ) === $action ? true : $failure;
 	}

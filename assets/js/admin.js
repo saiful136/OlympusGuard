@@ -82,11 +82,12 @@
 	 */
 	function widgetMessage(code) {
 		switch (String(code)) {
+			case '110200':
+				return ui.domainError;
 			case '110100':
 			case '110110':
 			case '400020':
 			case '400021':
-			case '110200':
 			case '400070':
 				return ui.wrongKeys;
 			case '110600':

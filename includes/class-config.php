@@ -38,7 +38,7 @@ final class Config {
 		'rate_per_minute' => 0,
 		'remove'          => false,
 		'theme'           => 'auto',
-		'size'            => 'flexible',
+		'size'            => 'normal',
 		'language'        => 'auto',
 		'message'         => '',
 	);

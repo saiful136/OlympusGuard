@@ -100,6 +100,7 @@ final class Admin {
 				'expired'          => __( 'Verification expired. Verify again.', 'olympusguard' ),
 				'failed'           => __( 'Could not complete the request. Check your connection and try again.', 'olympusguard' ),
 				'widgetError'      => __( 'Turnstile could not load. Check your internet connection and try again.', 'olympusguard' ),
+				'domainError'      => __( 'Domain mismatch. Check your WordPress and Turnstile settings.', 'olympusguard' ),
 				'wrongKeys'        => __( 'Wrong keys. Try again.', 'olympusguard' ),
 				'challengeError'   => __( 'Could not verify the keys. Try again.', 'olympusguard' ),
 				'previewError'     => __( 'The Cloudflare preview could not load. You can still change and save your widget settings.', 'olympusguard' ),
