@@ -337,7 +337,7 @@ final class Forms {
 				// Only the additional-site form skips user validation in core.
 				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Selects the core signup stage for token verification.
 				if ( self::is_post() && 'gimmeanotherblog' === sanitize_key( wp_unslash( $_POST['stage'] ?? '' ) ) && ! self::valid( 'registration' ) ) {
-					$result['errors']->add( 'blogname', self::message() );
+					$result['errors']->add( 'blogname', esc_html( self::message() ) );
 				}
 				return $result;
 			}
