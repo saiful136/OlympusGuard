@@ -1,7 +1,20 @@
+/**
+ * @file Renders and resets Turnstile widgets on protected forms.
+ *
+ * @since 1.0.0
+ */
+
 (() => {
 	'use strict';
 	const widgets = new Map();
 	const selector = '.olympusguard-widget';
+	/**
+	 * Shows a retry control when the widget cannot load.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param {HTMLElement} el Widget wrapper.
+	 */
 	const unavailable = el => {
 		const retry = el.querySelector('button');
 		el.querySelector('small').textContent = el.dataset.unavailable;
@@ -21,6 +34,23 @@
 			finally { retry.disabled = false; }
 		};
 	};
+	let frame;
+	/**
+	 * Combines multiple form mutations into one scan per animation frame.
+	 *
+	 * @since 1.0.0
+	 */
+	const schedule = () => {
+		if (!frame) frame = requestAnimationFrame(() => {
+			frame = null;
+			scan();
+		});
+	};
+	/**
+	 * Releases detached widgets and renders newly added forms.
+	 *
+	 * @since 1.0.0
+	 */
 	const scan = () => {
 		for (const [el, id] of widgets) {
 			if (!el.isConnected) {
@@ -57,6 +87,11 @@
 			} catch { fail(); }
 		});
 	};
+	/**
+	 * Scans the page and listens for form submissions, resets and DOM changes.
+	 *
+	 * @since 1.0.0
+	 */
 	function start() {
 		scan();
 		// Keep unsent text in place while a challenge is incomplete. PHP still validates every submission.
@@ -71,7 +106,7 @@
 		}, true);
 		new MutationObserver(records => {
 			if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(n =>
-				n.nodeType === 1 && (n.matches(selector) || n.querySelector(selector))))) scan();
+				n.nodeType === 1 && (n.matches(selector) || n.querySelector(selector))))) schedule();
 		}).observe(document.body, {childList: true, subtree: true});
 		const pending = new Set();
 		for (const event of ['wpcf7submit', 'reset']) {

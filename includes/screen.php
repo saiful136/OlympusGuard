@@ -2,6 +2,7 @@
 /**
  * Admin screen template, rendered within Admin::render().
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -34,7 +35,7 @@ defined( 'ABSPATH' ) || exit;
 <?php elseif ( $olympusguard_locked && in_array( $olympusguard_tab, array( 'forms', 'integrations' ), true ) ) : ?>
 <p class="olympusguard-alert"><a href="<?php echo esc_url( View::url() ); ?>"><?php esc_html_e( 'Verify and save your keys in General before enabling protection.', 'olympusguard' ); ?></a></p>
 <?php endif; ?>
-<div class="olympusguard-grid">
+<div class="olympusguard-grid<?php echo 'general' === $olympusguard_tab ? ' olympusguard-general' : ''; ?>">
 <section class="olympusguard-card" data-page="<?php echo esc_attr( $olympusguard_tab ); ?>">
 <h2>
 <?php
@@ -48,29 +49,28 @@ echo esc_html(
 ?>
 </h2>
 <?php if ( 'general' === $olympusguard_tab ) : ?>
-	<?php $olympusguard_secret = Config::keys()[1]; ?>
+	<?php $olympusguard_has_secret = '' !== Config::keys()[1]; ?>
 	<?php if ( $olympusguard_managed ) : ?>
 <p><?php esc_html_e( 'Keys are managed in wp-config.php. Both constants must be set. Verify and save after changing them.', 'olympusguard' ); ?></p>
 <?php endif; ?>
 <div class="olympusguard-line"><label for="olympusguard-site"><?php esc_html_e( 'Site Key', 'olympusguard' ); ?></label><?php View::link( $olympusguard_cloud, __( 'Get your keys', 'olympusguard' ) ); ?></div>
 <input id="olympusguard-site" type="text" name="site" dir="ltr" autocomplete="off" spellcheck="false" maxlength="256" placeholder="<?php esc_attr_e( 'Enter your site key', 'olympusguard' ); ?>" value="<?php echo esc_attr( $olympusguard_site ); ?>" <?php wp_readonly( $olympusguard_managed ); ?>>
 <label for="olympusguard-secret"><?php esc_html_e( 'Secret Key', 'olympusguard' ); ?></label>
-<input id="olympusguard-secret" name="secret" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" dir="ltr" placeholder="<?php esc_attr_e( 'Enter your secret key', 'olympusguard' ); ?>" value="<?php echo esc_attr( $olympusguard_secret ); ?>" <?php wp_readonly( $olympusguard_managed ); ?>>
-	<?php
-	if ( ! $olympusguard_managed ) :
-		?>
-		<small data-saved-secret
-		<?php
-		if ( '' === $olympusguard_secret ) {
-				echo 'hidden'; }
-		?>
-><?php esc_html_e( 'To replace the saved secret key, enter a new key.', 'olympusguard' ); ?></small><?php endif; ?>
+<div class="olympusguard-secret-wrap">
+<input id="olympusguard-secret" name="secret" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-protonpass-ignore="true" data-stored="<?php echo $olympusguard_has_secret ? '1' : '0'; ?>" autocapitalize="off" spellcheck="false" maxlength="256" dir="ltr" value="<?php echo $olympusguard_has_secret ? '••••••••••••••••' : ''; ?>" placeholder="<?php esc_attr_e( 'Enter your secret key', 'olympusguard' ); ?>" <?php wp_readonly( $olympusguard_managed ); ?>>
+	<?php if ( ! $olympusguard_managed ) : ?>
+<button type="button" data-eye aria-controls="olympusguard-secret" aria-label="<?php esc_attr_e( 'Show secret key', 'olympusguard' ); ?>" data-hide="<?php esc_attr_e( 'Hide secret key', 'olympusguard' ); ?>"><span class="dashicons dashicons-visibility" aria-hidden="true"></span></button>
+<?php endif; ?>
+</div>
 <div class="olympusguard-verification">
 	<span role="status" data-status class="<?php echo $olympusguard_ready ? 'olympusguard-ok' : ''; ?>"><?php echo $olympusguard_ready ? esc_html__( 'Keys successfully verified.', 'olympusguard' ) : esc_html__( 'Not verified', 'olympusguard' ); ?></span>
 	<div data-challenge hidden></div>
 	<button type="button" data-verify data-disabled="<?php echo Config::disabled() ? '1' : '0'; ?>"><?php esc_html_e( 'Verify Keys', 'olympusguard' ); ?></button>
 </div>
 <?php elseif ( 'appearance' === $olympusguard_tab ) : ?>
+	<?php if ( $olympusguard_locked ) : ?>
+<button type="button" data-load-preview><?php esc_html_e( 'Load previews from Cloudflare', 'olympusguard' ); ?></button>
+	<?php endif; ?>
 <div class="olympusguard-appearance"><div>
 	<?php
 	foreach ( array(
@@ -87,7 +87,7 @@ echo esc_html(
 			array(
 				'normal'   => __( 'Normal', 'olympusguard' ),
 				'compact'  => __( 'Compact', 'olympusguard' ),
-				'flexible' => __( 'Flexible', 'olympusguard' ),
+				'flexible' => __( 'Full width', 'olympusguard' ),
 			),
 		),
 	) as $olympusguard_name => list( $olympusguard_title, $olympusguard_choices ) ) :
@@ -114,13 +114,13 @@ echo esc_html(
 	foreach ( array(
 		'login'          => __( 'Login', 'olympusguard' ),
 		'registration'   => __( 'Registration', 'olympusguard' ),
-		'lost_password'  => __( 'Lost password form', 'olympusguard' ),
+		'lost_password'  => __( 'Lost password and password reset forms', 'olympusguard' ),
 		'comments'       => __( 'Comments', 'olympusguard' ),
 		'post_password'  => __( 'Password-protected posts and pages', 'olympusguard' ),
 		'skip_logged_in' => __( 'Skip logged-in users', 'olympusguard' ),
 	) as $olympusguard_name => $olympusguard_label ) {
 		$olympusguard_hint = match ( $olympusguard_name ) {
-			'login' => __( 'Protects browser login. XML-RPC clients must use a WordPress Application Password.', 'olympusguard' ),
+			'login' => __( 'Test login before signing out and verify keys again after moving sites. XML-RPC requires an Application Password.', 'olympusguard' ),
 			'skip_logged_in' => __( 'Applies to comments, password-protected content and Contact Form 7.', 'olympusguard' ),
 			default => '',
 		};
@@ -143,7 +143,12 @@ echo esc_html(
 		<span id="olympusguard-cf7-status" class="olympusguard-integration-tooltip" role="tooltip"><?php echo esc_html( $olympusguard_conflict ); ?></span><?php endif; ?>
 </div>
 <?php elseif ( 'data' === $olympusguard_tab ) : ?>
-	<?php View::toggle( 'remove', __( 'Remove data on uninstall', 'olympusguard' ), __( 'Delete all settings on uninstall. Keys are always deleted and protection switches reset for this site.', 'olympusguard' ) ); ?>
+<div class="olympusguard-row">
+<div><label for="olympusguard-rate-attempts"><?php esc_html_e( 'Rate limiting', 'olympusguard' ); ?></label>
+<small id="olympusguard-rate-hint"><?php esc_html_e( 'Verification attempts per IP per minute. Zero (0) means unlimited.', 'olympusguard' ); ?></small></div>
+<input id="olympusguard-rate-attempts" aria-describedby="olympusguard-rate-hint" name="rate_per_minute" type="text" inputmode="numeric" pattern="[0-9]+" required value="<?php echo esc_attr( (string) $olympusguard_settings['rate_per_minute'] ); ?>">
+</div>
+	<?php View::toggle( 'remove', __( 'Remove data on uninstall', 'olympusguard' ), __( 'Delete all settings on uninstall. Keys are always deleted and protection switches reset on all sites when the plugin is deleted.', 'olympusguard' ) ); ?>
 <?php else : ?>
 	<?php
 	$olympusguard_setup_docs = sprintf(

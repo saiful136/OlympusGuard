@@ -2,6 +2,7 @@
 /**
  * Dashboard menu and page-scoped resources.
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -14,11 +15,15 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/class-view.php';
 
 /**
- * OlympusGuard Admin component.
+ * Registers the settings screen, privacy guidance and administrator notices.
+ *
+ * @since 1.0.0
  */
 final class Admin {
 	/**
-	 * Register WordPress hooks for this component.
+	 * Registers the settings menu and administrator hooks.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
@@ -46,7 +51,7 @@ final class Admin {
 			static function (): void {
 				if ( function_exists( 'wp_add_privacy_policy_content' ) ) {
 					/* translators: %s: Link to the Cloudflare privacy policy. */
-					$policy = __( 'Protected forms load Cloudflare Turnstile. Cloudflare processes network and browser information, including IP addresses, to detect automated activity. Our server sends the challenge token to Cloudflare for validation. OlympusGuard does not retain these tokens. See the %s.', 'olympusguard' );
+					$policy = __( 'Protected forms load Cloudflare Turnstile. Cloudflare processes network and browser information, including IP addresses, to detect automated activity. Our server sends the challenge token to Cloudflare for validation. OlympusGuard does not retain these tokens. If a developer enables request limiting, a keyed identifier derived from the visitor IP address is cached for one minute. See the %s.', 'olympusguard' );
 					// phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- A privacy policy hyperlink loads only when clicked.
 					$link = '<a href="https://www.cloudflare.com/privacypolicy/">' . esc_html__( 'Cloudflare privacy policy', 'olympusguard' ) . '</a>';
 					wp_add_privacy_policy_content( 'OlympusGuard', wp_kses_post( sprintf( $policy, $link ) ) );
@@ -57,7 +62,9 @@ final class Admin {
 	}
 
 	/**
-	 * Warn administrators when enabled forms cannot verify submissions.
+	 * Warns administrators when enabled forms cannot verify submissions.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
@@ -65,17 +72,19 @@ final class Admin {
 		if ( ! current_user_can( 'manage_options' ) || Config::disabled() || Config::ready() || ! array_intersect_key( array_filter( Config::settings() ), array_flip( array( 'login', 'registration', 'lost_password', 'comments', 'post_password', 'cf7' ) ) ) ) {
 			return;
 		}
-		echo '<div class="notice notice-error"><p>' . esc_html__( 'OlympusGuard is blocking enabled forms because its key verification is no longer valid.', 'olympusguard' ) . ' <a href="' . esc_url( View::url() ) . '">' . esc_html__( 'Verify and save your Turnstile keys', 'olympusguard' ) . '</a></p></div>';
+		echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'OlympusGuard is blocking enabled forms because its key verification is no longer valid.', 'olympusguard' ) . ' <a href="' . esc_url( View::url() ) . '">' . esc_html__( 'Verify and save your Turnstile keys', 'olympusguard' ) . '</a></p></div>';
 	}
 
 	/**
-	 * Load assets and localize messages for the settings screen.
+	 * Loads assets and localize messages for the settings screen.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
 	public static function assets(): void {
-		wp_enqueue_style( 'olympusguard-admin', plugins_url( 'assets/css/admin.css', OLYMPUSGUARD_FILE ), array(), OLYMPUSGUARD_VERSION );
-		wp_enqueue_script( 'olympusguard-admin', plugins_url( 'assets/js/admin.js', OLYMPUSGUARD_FILE ), array( 'olympusguard-turnstile' ), OLYMPUSGUARD_VERSION, true );
+		wp_enqueue_style( 'olympusguard-admin', plugins_url( 'assets/css/admin.css', OLYMPUSGUARD_FILE ), array(), (string) filemtime( dirname( OLYMPUSGUARD_FILE ) . '/assets/css/admin.css' ) );
+		wp_enqueue_script( 'olympusguard-admin', plugins_url( 'assets/js/admin.js', OLYMPUSGUARD_FILE ), array( 'olympusguard-turnstile' ), (string) filemtime( dirname( OLYMPUSGUARD_FILE ) . '/assets/js/admin.js' ), true );
 		wp_localize_script(
 			'olympusguard-admin',
 			'OlympusGuard',
@@ -98,13 +107,16 @@ final class Admin {
 				'messageSaved'     => __( 'Error message saved.', 'olympusguard' ),
 				'saving'           => __( 'Saving...', 'olympusguard' ),
 				'copy'             => __( 'Copied', 'olympusguard' ),
+				'reveal'           => wp_make_link_relative( rest_url( 'olympusguard/v1/reveal' ) ),
 				'manual'           => __( 'Select and copy the code manually.', 'olympusguard' ),
 			)
 		);
 	}
 
 	/**
-	 * Prepare the active settings tab and render the template.
+	 * Prepares the active settings tab and render the template.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */

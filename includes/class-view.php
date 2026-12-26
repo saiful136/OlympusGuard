@@ -2,6 +2,7 @@
 /**
  * Shared settings screen controls and links.
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -12,21 +13,27 @@ namespace OlympusGuard;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * OlympusGuard View component.
+ * Renders shared settings controls and links.
+ *
+ * @since 1.0.0
  */
 final class View {
 	/**
-	 * Build the dashboard URL for a settings tab.
+	 * Builds the dashboard URL for a settings tab.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $tab Settings tab slug.
-	 * @return string
+	 * @return string Admin URL for the selected tab.
 	 */
 	public static function url( string $tab = 'general' ): string {
 		return admin_url( 'admin.php?page=olympusguard&tab=' . $tab );
 	}
 
 	/**
-	 * Render a labeled settings switch.
+	 * Renders a labeled settings switch.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $name Setting or form identifier.
 	 * @param string $label Visible label.
@@ -59,7 +66,9 @@ final class View {
 	}
 
 	/**
-	 * Render an external resource link.
+	 * Renders an external resource link.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $url External destination.
 	 * @param string $label Visible label.

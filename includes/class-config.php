@@ -2,6 +2,7 @@
 /**
  * Per-site configuration and credential identity.
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -14,29 +15,40 @@ use OlympusGuard\Integrations\Contact_Form_7;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * OlympusGuard Config component.
+ * Resolves site settings, credentials and verification status.
+ *
+ * @since 1.0.0
  */
 final class Config {
+	/**
+	 * Lists the form switches and site defaults. A zero rate allows unlimited attempts.
+	 *
+	 * @since 1.0.0
+	 * @var array
+	 */
 	public const FORM_SETTINGS = array( 'login', 'registration', 'lost_password', 'comments', 'post_password', 'skip_logged_in' );
 	public const DEFAULTS      = array(
-		'login'          => false,
-		'registration'   => false,
-		'lost_password'  => false,
-		'comments'       => false,
-		'post_password'  => false,
-		'skip_logged_in' => false,
-		'cf7'            => false,
-		'remove'         => false,
-		'theme'          => 'auto',
-		'size'           => 'flexible',
-		'language'       => 'auto',
-		'message'        => '',
+		'login'           => false,
+		'registration'    => false,
+		'lost_password'   => false,
+		'comments'        => false,
+		'post_password'   => false,
+		'skip_logged_in'  => false,
+		'cf7'             => false,
+		'rate_per_minute' => 0,
+		'remove'          => false,
+		'theme'           => 'auto',
+		'size'            => 'flexible',
+		'language'        => 'auto',
+		'message'         => '',
 	);
 
 	/**
-	 * List supported Turnstile languages.
+	 * Lists supported Turnstile languages.
 	 *
-	 * @return array
+	 * @since 1.0.0
+	 *
+	 * @return array Language codes mapped to display labels.
 	 */
 	public static function languages(): array {
 		return array(
@@ -85,61 +97,18 @@ final class Config {
 	}
 
 	/**
-	 * Copy legacy options without replacing current settings.
-	 *
-	 * @return bool
-	 */
-	private static function migrate(): bool {
-		if ( (int) get_option( 'olympusguard_schema' ) >= 1 ) {
-			return true;
-		}
-		$legacy = (array) get_option( 'olympusguard_settings', array() );
-		foreach ( array_intersect_key( $legacy, self::DEFAULTS ) as $name => $value ) {
-			$option = 'olympusguard_setting_' . $name;
-			if ( null === get_option( $option, null ) ) {
-				$value = is_bool( self::DEFAULTS[ $name ] ) ? (string) (int) (bool) $value : $value;
-				if ( ! add_option( $option, $value, '', false ) && null === get_option( $option, null ) ) {
-					return false;
-				}
-			}
-		}
-		$record      = (array) get_option( 'olympusguard_key_pair', array() );
-		$credentials = get_option( 'olympusguard_credentials' );
-		$verified    = get_option( 'olympusguard_verified' );
-		if ( ! self::managed() && is_array( $credentials ) && ! isset( $record['keys'] ) ) {
-			$record['keys'] = $credentials;
-		}
-		$field = self::managed() ? 'managed' : 'stored';
-		if ( is_string( $verified ) && ! isset( $record[ $field ] ) ) {
-			$record[ $field ] = $verified;
-		}
-		if ( $record && get_option( 'olympusguard_key_pair' ) !== $record ) {
-			update_option( 'olympusguard_key_pair', $record, false );
-			if ( get_option( 'olympusguard_key_pair' ) !== $record ) {
-				return false;
-			}
-		}
-		// Managed installations retain their fallback credentials until explicit key save.
-		if ( ! self::managed() && ( $record['keys'] ?? null ) === $credentials ) {
-			delete_option( 'olympusguard_credentials' );
-		}
-		if ( ! self::managed() && ( $record[ $field ] ?? null ) === $verified ) {
-			delete_option( 'olympusguard_verified' );
-		}
-		delete_option( 'olympusguard_settings' );
-		update_option( 'olympusguard_schema', '1', true );
-		return true;
-	}
-
-	/**
 	 * Settings indexed by blog ID for this request.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @var array
 	 */
 	private static array $cache = array();
 
 	/**
-	 * Discard cached settings when plugin options change.
+	 * Discards cached settings when plugin options change.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $option Changed option name.
 	 * @return void
@@ -151,25 +120,31 @@ final class Config {
 	}
 
 	/**
-	 * Read and validate settings for the current site.
+	 * Reads and validate settings for the current site.
 	 *
-	 * @return array
+	 * @since 1.0.0
+	 *
+	 * @return array Validated settings keyed by option name.
 	 */
 	public static function settings(): array {
 		$blog = get_current_blog_id();
 		if ( isset( self::$cache[ $blog ] ) ) {
 			return self::$cache[ $blog ];
 		}
-		$legacy   = self::migrate() ? array() : (array) get_option( 'olympusguard_settings', array() );
 		$settings = array();
 		wp_prime_option_caches( array_map( static fn( $name ): string => 'olympusguard_setting_' . $name, array_keys( self::DEFAULTS ) ) );
 		foreach ( self::DEFAULTS as $name => $default ) {
-			$value             = get_option( 'olympusguard_setting_' . $name, $legacy[ $name ] ?? $default );
+			// Read the earlier switch and count until the single limit is saved.
+			if ( 'rate_per_minute' === $name && null === get_option( 'olympusguard_setting_rate_per_minute', null ) ) {
+				$default = get_option( 'olympusguard_setting_rate_enabled' ) ? get_option( 'olympusguard_setting_rate_attempts', 10 ) : 0;
+			}
+			$value             = get_option( 'olympusguard_setting_' . $name, $default );
 			$settings[ $name ] = match ( $name ) {
 				'theme' => in_array( $value, array( 'auto', 'light', 'dark' ), true ) ? $value : $default,
 				'size' => in_array( $value, array( 'normal', 'compact', 'flexible' ), true ) ? $value : $default,
 				'language' => is_string( $value ) && ( 'auto' === $value || isset( self::languages()[ $value ] ) ) ? $value : $default,
 				'message' => is_string( $value ) ? $value : '',
+				'rate_per_minute' => max( 0, (int) $value ),
 				default => (bool) $value,
 			};
 		}
@@ -178,50 +153,59 @@ final class Config {
 	}
 
 	/**
-	 * Check the emergency override.
+	 * Checks the emergency override.
 	 *
-	 * @return bool
+	 * @since 1.0.0
+	 *
+	 * @return bool Whether the emergency override is active.
 	 */
 	public static function disabled(): bool {
 		return defined( 'OLYMPUSGUARD_DISABLE' ) && true === OLYMPUSGUARD_DISABLE;
 	}
 
 	/**
-	 * Check whether constants control credentials.
+	 * Checks whether constants control credentials.
 	 *
-	 * @return bool
+	 * @since 1.0.0
+	 *
+	 * @return bool Whether either credential constant is defined.
 	 */
 	public static function managed(): bool {
 		return defined( 'OLYMPUSGUARD_SITE_KEY' ) || defined( 'OLYMPUSGUARD_SECRET_KEY' );
 	}
 
 	/**
-	 * Validate a credential before use.
+	 * Validates a credential before use.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param mixed $value Candidate credential.
-	 * @return bool
+	 * @return bool Whether the credential has a valid format.
 	 */
 	public static function valid( $value ): bool {
 		return is_string( $value ) && 1 === preg_match( '/\A[a-zA-Z0-9_-]{1,256}\z/', $value );
 	}
 
 	/**
-	 * Read a complete pair from one credential source.
+	 * Reads a complete pair from one credential source.
 	 *
-	 * @return array
+	 * @since 1.0.0
+	 *
+	 * @return array Site key and secret in order, with invalid values replaced by empty strings.
 	 */
 	public static function keys(): array {
-		$migrated = self::migrate();
-		$record   = get_option( 'olympusguard_key_pair', array() );
-		$keys     = self::managed() ? array( defined( 'OLYMPUSGUARD_SITE_KEY' ) ? OLYMPUSGUARD_SITE_KEY : '', defined( 'OLYMPUSGUARD_SECRET_KEY' ) ? OLYMPUSGUARD_SECRET_KEY : '' ) : ( $record['keys'] ?? ( $migrated ? array() : get_option( 'olympusguard_credentials', array() ) ) );
+		$record = get_option( 'olympusguard_key_pair', array() );
+		$keys   = self::managed() ? array( defined( 'OLYMPUSGUARD_SITE_KEY' ) ? OLYMPUSGUARD_SITE_KEY : '', defined( 'OLYMPUSGUARD_SECRET_KEY' ) ? OLYMPUSGUARD_SECRET_KEY : '' ) : ( $record['keys'] ?? array() );
 		return array_map( static fn( $value ): string => self::valid( $value ) ? $value : '', array( $keys[0] ?? '', $keys[1] ?? '' ) );
 	}
 
 	/**
-	 * Normalize a hostname for exact comparison.
+	 * Normalizes a hostname for exact comparison.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param mixed $host Hostname to normalize.
-	 * @return string
+	 * @return string Normalized hostname or an empty string.
 	 */
 	public static function hostname( $host ): string {
 		if ( ! is_string( $host ) || '' === $host ) {
@@ -235,10 +219,12 @@ final class Config {
 	}
 
 	/**
-	 * Bind verification to stable site identity and credentials.
+	 * Binds verification to stable site identity and credentials.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param array $keys Site key and secret pair.
-	 * @return string
+	 * @return string Versioned verification digest.
 	 */
 	public static function fingerprint( array $keys ): string {
 		static $previous = null;
@@ -257,6 +243,13 @@ final class Config {
 			$url               = wp_parse_url( (string) $raw );
 			$identity[ $name ] = array( self::hostname( $url['host'] ?? '' ), $url['port'] ?? null, rtrim( $url['path'] ?? '', '/' ) );
 		}
+		/**
+		 * Filters the site identity used to bind verification to a site.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param array $identity Host, port and path for each of the home and site URLs.
+		 */
 		$identity = apply_filters( 'olympusguard_site_identity', $identity );
 		$payload  = wp_json_encode( array( get_current_blog_id(), $identity, self::managed(), $keys[0] ) );
 		$previous = $cacheable ? $inputs : null;
@@ -265,67 +258,26 @@ final class Config {
 	}
 
 	/**
-	 * Authenticate a legacy proof across URL schemes.
+	 * Checks the saved proof against the active credential source.
 	 *
-	 * @param string $proof Stored verification digest.
-	 * @param array  $keys Site key and secret pair.
-	 * @return bool
-	 */
-	private static function legacy_match( string $proof, array $keys ): bool {
-		if ( 1 !== preg_match( '/^[a-f0-9]{64}$/D', $proof ) ) {
-			return false;
-		}
-		$pairs = array(
-			array( home_url(), site_url() ),
-			array( get_option( 'home' ), get_option( 'siteurl' ) ),
-		);
-		foreach ( $pairs as list( $home, $site ) ) {
-			foreach ( array( 'http', 'https' ) as $a ) {
-				foreach ( array( 'http', 'https' ) as $b ) {
-					$data = array( get_current_blog_id(), set_url_scheme( $home, $a ), set_url_scheme( $site, $b ), self::managed(), $keys );
-					if ( hash_equals( $proof, hash_hmac( 'sha256', wp_json_encode( $data ), wp_salt( 'auth' ) ) ) ) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Check the saved proof and migrate authentic legacy records.
+	 * @since 1.0.0
 	 *
-	 * @return bool
+	 * @return bool Whether the current keys match the saved proof.
 	 */
 	public static function ready(): bool {
-		$keys = self::keys();
-		if ( in_array( '', $keys, true ) ) {
-			return false;
-		}
-		$record  = get_option( 'olympusguard_key_pair', array() );
-		$field   = self::managed() ? 'managed' : 'stored';
-		$proof   = $record[ $field ] ?? ( self::migrate() ? '' : get_option( 'olympusguard_verified', '' ) );
-		$current = self::fingerprint( $keys );
-		if ( ! is_string( $proof ) ) {
-			return false;
-		}
-		if ( hash_equals( $current, $proof ) ) {
-			return true;
-		}
-		if ( ! self::legacy_match( $proof, $keys ) ) {
-			return false;
-		}
-		$record[ $field ] = $current;
-		update_option( 'olympusguard_key_pair', $record, false );
-		// An authenticated legacy proof remains usable if persistence temporarily fails.
-		return true;
+		$keys   = self::keys();
+		$record = get_option( 'olympusguard_key_pair', array() );
+		$proof  = $record[ self::managed() ? 'managed' : 'stored' ] ?? '';
+		return ! in_array( '', $keys, true ) && is_string( $proof ) && hash_equals( self::fingerprint( $keys ), $proof );
 	}
 
 	/**
-	 * Store verified keys before retiring legacy credentials.
+	 * Stores verified keys before retiring legacy credentials.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param array $keys Site key and secret pair.
-	 * @return bool
+	 * @return bool Whether WordPress stored the verified key record.
 	 */
 	public static function save_keys( array $keys ): bool {
 		$record = self::managed()
@@ -344,18 +296,22 @@ final class Config {
 	}
 
 	/**
-	 * Return the public service interruption message.
+	 * Returns the public service interruption message.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Translated service interruption message.
 	 */
 	public static function unavailable_message(): string {
 		return __( 'Verification is temporarily unavailable. Please try again later.', 'olympusguard' );
 	}
 
 	/**
-	 * Resolve the public verification message.
+	 * Resolves the public verification message.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Message to display when verification fails.
 	 */
 	public static function message(): string {
 		$message = self::settings()['message'];
@@ -363,18 +319,22 @@ final class Config {
 	}
 
 	/**
-	 * Return the translated default verification message.
+	 * Returns the translated default verification message.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Translated verification failure message.
 	 */
 	public static function default_message(): string {
 		return __( 'Please complete the verification and try again.', 'olympusguard' );
 	}
 
 	/**
-	 * Explain why Contact Form 7 integration is unavailable.
+	 * Explains why Contact Form 7 integration is unavailable.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Reason the integration is unavailable, or an empty string if available.
 	 */
 	public static function conflict(): string {
 		return Contact_Form_7::conflict();

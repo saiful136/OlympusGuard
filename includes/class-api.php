@@ -2,6 +2,7 @@
 /**
  * Admin-only settings endpoints. Verification grants expire independently of REST nonces.
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -14,17 +15,22 @@ use WP_REST_Request;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * OlympusGuard Api component.
+ * Handles administrator requests to verify credentials and save settings.
+ *
+ * @since 1.0.0
  */
 final class Api {
 	/**
-	 * Register WordPress hooks for this component.
+	 * Registers the administrator REST routes.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
 	public static function register(): void {
 		foreach ( array(
 			'verify-keys' => 'verify',
+			'reveal'      => 'reveal',
 			'settings'    => 'save',
 		) as $route => $callback ) {
 			register_rest_route(
@@ -40,10 +46,12 @@ final class Api {
 	}
 
 	/**
-	 * Check administrative privileges and the REST nonce.
+	 * Checks administrative privileges and the REST nonce.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param WP_REST_Request $request Incoming REST request.
-	 * @return bool
+	 * @return bool Whether the user can manage options and supplied a valid REST nonce.
 	 */
 	public static function allowed( WP_REST_Request $request ): bool {
 		if ( ! current_user_can( 'manage_options' ) || ! wp_verify_nonce( (string) $request->get_header( 'X-WP-Nonce' ), 'wp_rest' ) ) {
@@ -53,19 +61,39 @@ final class Api {
 	}
 
 	/**
-	 * Build the invalid settings response.
+	 * Reveals only site-stored credentials on an explicit authenticated request.
 	 *
-	 * @return \WP_Error
+	 * @since 1.0.0
+	 *
+	 * @return \WP_REST_Response|\WP_Error Uncached secret response or an error if disclosure is unavailable.
+	 */
+	public static function reveal(): \WP_REST_Response|\WP_Error {
+		if ( Config::managed() || ! wp_get_session_token() ) {
+			return self::invalid();
+		}
+		$response = new \WP_REST_Response( array( 'secret' => Config::keys()[1] ) );
+		$response->header( 'Cache-Control', 'private, no-store' );
+		return $response;
+	}
+
+	/**
+	 * Builds the invalid settings response.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @return \WP_Error Invalid settings error with HTTP status 400.
 	 */
 	private static function invalid(): \WP_Error {
 		return new \WP_Error( 'olympusguard_invalid', __( 'Check the settings and verify any changed keys before saving.', 'olympusguard' ), array( 'status' => 400 ) );
 	}
 
 	/**
-	 * Resolve submitted keys without exposing an existing secret.
+	 * Resolves submitted keys without exposing an existing secret.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param array $input Submitted JSON fields.
-	 * @return array
+	 * @return array Site key and secret, in that order.
 	 */
 	private static function candidate( array $input ): array {
 		$current = Config::keys();
@@ -77,10 +105,12 @@ final class Api {
 	}
 
 	/**
-	 * Bind each verification grant to a user and the current activation.
+	 * Binds a setup grant to the user, login session and activation epoch.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $grant Single-use setup grant.
-	 * @return string
+	 * @return string Session-specific transient name, or an empty string if the epoch is unavailable.
 	 */
 	private static function grant_key( string $grant ): string {
 		$epoch = get_option( 'olympusguard_grant_epoch' );
@@ -88,14 +118,16 @@ final class Api {
 			add_option( 'olympusguard_grant_epoch', wp_generate_uuid4(), '', false );
 			$epoch = get_option( 'olympusguard_grant_epoch' );
 		}
-		return $epoch ? 'olympusguard_grant_' . hash( 'sha256', $epoch . ':' . get_current_user_id() . ':' . $grant ) : '';
+		return $epoch ? 'olympusguard_grant_' . hash( 'sha256', $epoch . ':' . get_current_user_id() . ':' . wp_get_session_token() . ':' . $grant ) : '';
 	}
 
 	/**
-	 * Validate the challenge and issue a short-lived setup grant.
+	 * Validates the challenge and issue a short-lived setup grant.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param WP_REST_Request $request Incoming REST request.
-	 * @return array|\WP_Error
+	 * @return array|\WP_Error Single-use setup grant or a verification error.
 	 */
 	public static function verify( WP_REST_Request $request ): array|\WP_Error {
 		$input = (array) $request->get_json_params();
@@ -122,10 +154,12 @@ final class Api {
 	}
 
 	/**
-	 * Validate and persist the fields owned by one settings card.
+	 * Validates and persist the fields owned by one settings card.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param WP_REST_Request $request Incoming REST request.
-	 * @return array|\WP_Error
+	 * @return array|\WP_Error Saved settings or a validation or storage error.
 	 */
 	public static function save( WP_REST_Request $request ): array|\WP_Error {
 		$input    = (array) $request->get_json_params();
@@ -138,7 +172,7 @@ final class Api {
 			'integrations' => array( 'cf7' ),
 			'appearance' => array( 'theme', 'size', 'language' ),
 			'message' => array( 'message' ),
-			'data' => array( 'remove' ),
+			'data' => array( 'rate_per_minute', 'remove' ),
 			default => null,
 		};
 		if ( null === $fields || array_diff( array_keys( $input ), $fields, array( 'page', 'grant' ) ) ) {
@@ -156,12 +190,13 @@ final class Api {
 				'size' => in_array( $value, array( 'normal', 'compact', 'flexible' ), true ),
 				'language' => is_string( $value ) && isset( Config::languages()[ $value ] ),
 				'message' => is_string( $value ) && strlen( $value ) <= 1000 && 1 === preg_match( '/\A.{0,250}\z/us', $value ),
+				'rate_per_minute' => is_int( $value ) && $value >= 0,
 				default => is_bool( $value ),
 			};
 			if ( ! $valid ) {
 				return self::invalid();
 			}
-			if ( true === $value && ! $settings[ $field ] && 'remove' !== $field && ( ! Config::ready() || Config::disabled() || ( 'cf7' === $field && Config::conflict() ) ) ) {
+			if ( true === $value && ! $settings[ $field ] && 'data' !== $page && ( ! Config::ready() || Config::disabled() || ( 'cf7' === $field && Config::conflict() ) ) ) {
 				return self::invalid();
 			}
 			$changes[ $field ] = 'message' === $field ? sanitize_text_field( $value ) : $value;
@@ -183,7 +218,7 @@ final class Api {
 		$previous = array();
 		foreach ( $changes as $field => $value ) {
 			$option = 'olympusguard_setting_' . $field;
-			$stored = is_bool( $value ) ? (string) (int) $value : $value;
+			$stored = is_bool( $value ) ? (string) (int) $value : (string) $value;
 			$old    = get_option( $option, null );
 			if ( $old === $stored ) {
 				continue;
@@ -204,10 +239,13 @@ final class Api {
 			$previous[ $option ] = array( $old, $stored );
 		}
 		if ( null !== $keys ) {
+			// Only the request that successfully claims the transient may save.
+			if ( ! delete_transient( $slot ) ) {
+				return self::invalid();
+			}
 			if ( ! Config::save_keys( $keys ) ) {
 				return new \WP_Error( 'olympusguard_write', __( 'WordPress could not save the verified keys. Please try again.', 'olympusguard' ), array( 'status' => 503 ) );
 			}
-			delete_transient( $slot );
 		}
 		return array(
 			'saved'    => true,

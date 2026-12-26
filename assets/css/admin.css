@@ -206,7 +206,7 @@ body.toplevel_page_olympusguard {
 	line-height: 1.5;
 }
 
-.olympusguard :is(input[type=text],textarea) {
+.olympusguard :is(input[type=text],input[type=password],input[name=rate_per_minute],textarea) {
 	font: inherit;
 	color: var(--ink);
 	background: white;
@@ -457,7 +457,6 @@ body.toplevel_page_olympusguard {
 }
 
 .wrap.olympusguard .olympusguard-switch > input[role=switch]:disabled {
-	visibility: hidden;
 	cursor: default;
 }
 
@@ -685,6 +684,24 @@ body.toplevel_page_olympusguard {
 	}
 }
 
+/* Reserve both cards' positions even when autofill tools insert siblings. */
+.olympusguard-general > .olympusguard-card {
+	grid-area: 1 / 1;
+}
+
+.olympusguard-general > aside {
+	grid-area: 2 / 1;
+}
+
+@container (min-width:560px) {
+	.olympusguard-general {
+		grid-template-columns: minmax(0,2fr) minmax(220px,1fr);
+	}
+	.olympusguard-general > aside {
+		grid-area: 1 / 2;
+	}
+}
+
 @media(max-width:600px) {
 	.wrap.olympusguard {
 		padding: 0;
@@ -721,4 +738,53 @@ body.toplevel_page_olympusguard {
 	.olympusguard-switch > span {
 		display: none;
 	}
+}
+
+.olympusguard-secret-wrap {
+	position: relative;
+	margin-top: 7px;
+}
+
+.olympusguard #olympusguard-secret {
+	margin: 0;
+	padding-right: 48px;
+}
+
+.olympusguard .olympusguard-secret-wrap button[data-eye] {
+	position: absolute;
+	top: 50%;
+	right: 4px;
+	transform: translateY(-50%);
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	min-height: 0;
+	padding: 0;
+	background: transparent;
+	border: 0;
+	color: #475467;
+}
+
+.olympusguard .olympusguard-secret-wrap button[data-eye]:hover {
+	color: var(--blue);
+}
+
+.olympusguard button[data-save] {
+	opacity: 1;
+	background: var(--blue);
+	border-color: var(--blue);
+	color: white;
+}
+
+.olympusguard button[data-save]:enabled:active,
+.olympusguard button[data-save]:enabled:focus-visible {
+	background: var(--blue-hover);
+	border-color: var(--blue-hover);
+}
+
+.olympusguard #olympusguard-rate-attempts {
+	flex: 0 0 6em;
+	width: 6em;
+	margin: 0;
 }

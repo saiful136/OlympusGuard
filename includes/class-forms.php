@@ -2,6 +2,7 @@
 /**
  * Native form adapters and conditional browser assets.
  *
+ * @since 1.0.0
  * @package OlympusGuard
  */
 
@@ -14,35 +15,60 @@ use OlympusGuard\Integrations\Contact_Form_7;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * OlympusGuard Forms component.
+ * Renders widgets and validates submissions on protected forms.
+ *
+ * @since 1.0.0
  */
 final class Forms {
 	/**
 	 * Public service error for the latest verification attempt.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @var string
 	 */
 	private static string $failure = '';
 
 	/**
-	 * Allow sites to narrow exemptions for signed-in visitors.
+	 * Allows sites to narrow exemptions for signed-in visitors.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $form Form identifier.
-	 * @return bool
+	 * @return bool Whether the signed-in exemption applies.
 	 */
 	private static function skip( string $form ): bool {
 		if ( ! Config::settings()['skip_logged_in'] || ! is_user_logged_in() ) {
 			return false;
 		}
+		/**
+		 * Filters the capability required for the signed-in exemption.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param string $capability Required capability. An empty string allows any signed-in user.
+		 * @param string $form Form identifier.
+		 */
 		$capability = apply_filters( 'olympusguard_skip_capability', '', $form );
 		if ( ! is_string( $capability ) || ( '' !== $capability && ! current_user_can( $capability ) ) ) {
 			return false;
 		}
+		/**
+		 * Filters whether an eligible signed-in user skips verification.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param bool $skip Whether to skip verification. Default true.
+		 * @param string $form Form identifier.
+		 * @param int $user_id Current user ID.
+		 */
 		return (bool) apply_filters( 'olympusguard_skip_verification', true, $form, get_current_user_id() );
 	}
 
 	/**
-	 * Register WordPress hooks for this component.
+	 * Registers the hooks for enabled forms.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
@@ -82,6 +108,19 @@ final class Forms {
 			}
 		}
 		if ( $options['lost_password'] ) {
+			add_action( 'resetpass_form', static fn(): mixed => self::output( 'reset_password' ) );
+			$protect_reset = static function (): void {
+				add_action(
+					'validate_password_reset',
+					static function ( $errors ): void {
+						if ( self::is_post() && ! $errors->has_errors() && ! self::valid( 'reset_password' ) ) {
+							$errors->add( 'olympusguard_required', esc_html( self::message() ) );
+						}
+					}
+				);
+			};
+			add_action( 'login_form_rp', $protect_reset );
+			add_action( 'login_form_resetpass', $protect_reset );
 			add_action( 'lostpassword_form', static fn(): mixed => self::output( 'lost_password' ) );
 			foreach ( array( 'lostpassword', 'retrievepassword' ) as $action ) {
 				add_action(
@@ -91,6 +130,24 @@ final class Forms {
 					}
 				);
 			}
+		}
+		// Resolve exemptions after REST authentication, including cookie nonce checks.
+		if ( $options['comments'] ) {
+			add_filter(
+				'rest_pre_insert_comment',
+				static function ( $comment, \WP_REST_Request $request ) {
+					if ( is_wp_error( $comment ) || self::skip( 'comments' ) ) {
+						return $comment;
+					}
+					$params = $request->is_json_content_type() ? $request->get_json_params() : $request->get_body_params();
+					if ( ! self::valid( 'comments', $params['olympusguard_token'] ?? '' ) ) {
+						return new \WP_Error( 'olympusguard_required', self::message(), array( 'status' => 403 ) );
+					}
+					return $comment;
+				},
+				10,
+				2
+			);
 		}
 		if ( $options['comments'] && ! self::skip( 'comments' ) ) {
 			$shown = false;
@@ -116,10 +173,16 @@ final class Forms {
 					return $widget . $html;
 				}
 			);
+			$ajax_post = 0;
 			add_action(
 				'pre_comment_on_post',
-				static function (): void {
-					if ( wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) ) {
+				static function ( $post_id ) use ( &$ajax_post ): void {
+					if ( wp_doing_ajax() ) {
+						// Validate AJAX calls using the core comment form without affecting admin replies.
+						$ajax_post = (int) $post_id;
+						return;
+					}
+					if ( ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) ) {
 						return;
 					}
 					if ( ! self::valid( 'comments' ) ) {
@@ -136,8 +199,18 @@ final class Forms {
 			);
 			add_filter(
 				'pre_comment_approved',
-				static function ( $approved, $data ): mixed {
-					if ( ! wp_doing_ajax() || ! apply_filters( 'olympusguard_validate_ajax_comment', false, $data ) ) {
+				static function ( $approved, $data ) use ( &$ajax_post ): mixed {
+					$core_form = $ajax_post && (int) ( $data['comment_post_ID'] ?? 0 ) === $ajax_post;
+					$ajax_post = 0;
+					/**
+					 * Filters whether an AJAX comment requires Turnstile verification.
+					 *
+					 * @since 1.0.0
+					 *
+					 * @param bool $verify Whether the comment matches a submission through the core form.
+					 * @param array $data Comment data passed to pre_comment_approved.
+					 */
+					if ( ! wp_doing_ajax() || is_wp_error( $approved ) || ! apply_filters( 'olympusguard_validate_ajax_comment', $core_form, $data ) ) {
 						return $approved;
 					}
 					return self::valid( 'comments' ) ? $approved : self::error();
@@ -181,7 +254,9 @@ final class Forms {
 	}
 
 	/**
-	 * Share one verification result across the browser authentication filters.
+	 * Shares one verification result across the browser authentication filters.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
@@ -228,7 +303,9 @@ final class Forms {
 	}
 
 	/**
-	 * Protect both stages of Multisite account registration.
+	 * Protects Multisite account signup and site creation for new and existing users.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @return void
 	 */
@@ -249,9 +326,20 @@ final class Forms {
 		add_action(
 			'signup_hidden_fields',
 			static function ( $stage ): void {
-				if ( 'validate-site' === $stage ) {
+				if ( in_array( $stage, array( 'validate-site', 'create-another-site' ), true ) ) {
 					self::output( 'registration' );
 				}
+			}
+		);
+		add_filter(
+			'wpmu_validate_blog_signup',
+			static function ( $result ): array {
+				// Only the additional-site form skips user validation in core.
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Selects the core signup stage for token verification.
+				if ( self::is_post() && 'gimmeanotherblog' === sanitize_key( wp_unslash( $_POST['stage'] ?? '' ) ) && ! self::valid( 'registration' ) ) {
+					$result['errors']->add( 'blogname', self::message() );
+				}
+				return $result;
 			}
 		);
 		add_filter(
@@ -266,18 +354,22 @@ final class Forms {
 	}
 
 	/**
-	 * Check the request method.
+	 * Checks the request method.
 	 *
-	 * @return bool
+	 * @since 1.0.0
+	 *
+	 * @return bool Whether the request uses POST.
 	 */
 	private static function is_post(): bool {
 		return 'POST' === sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ?? '' ) );
 	}
 
 	/**
-	 * Resolve the public verification message.
+	 * Resolves the public verification message.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Message to display when verification fails.
 	 */
 	private static function message(): string {
 		if ( '' !== self::$failure ) {
@@ -287,9 +379,11 @@ final class Forms {
 	}
 
 	/**
-	 * Build a verification error with a numeric HTTP status.
+	 * Builds a verification error with a numeric HTTP status.
 	 *
-	 * @return \WP_Error
+	 * @since 1.0.0
+	 *
+	 * @return \WP_Error Verification error with HTTP status 403.
 	 */
 	private static function error(): \WP_Error {
 		// The native WordPress comment handler reads numeric error data as the HTTP status.
@@ -297,9 +391,11 @@ final class Forms {
 	}
 
 	/**
-	 * Read the submitted single-use challenge token.
+	 * Reads the submitted single-use challenge token.
 	 *
-	 * @return string
+	 * @since 1.0.0
+	 *
+	 * @return string Submitted token, or an empty string if missing or invalid.
 	 */
 	private static function token(): string {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Public forms validate this single-use Turnstile token server-side.
@@ -307,17 +403,20 @@ final class Forms {
 	}
 
 	/**
-	 * Verify the token for the specified form.
+	 * Verifies the token for the specified form.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $name Setting or form identifier.
-	 * @return bool
+	 * @param mixed  $token Optional REST body token.
+	 * @return bool Whether the challenge passed for this form.
 	 */
-	private static function valid( string $name ): bool {
+	private static function valid( string $name, mixed $token = null ): bool {
 		self::$failure = '';
 		if ( ! Config::ready() ) {
 			return false;
 		}
-		$result = Turnstile::verify( Config::keys(), self::token(), 'olympusguard_' . $name );
+		$result = Turnstile::verify( Config::keys(), $token ?? self::token(), 'olympusguard_' . $name );
 		if ( is_wp_error( $result ) ) {
 			self::$failure = match ( $result->get_error_code() ) {
 				'olympusguard_limit' => $result->get_error_message(),
@@ -329,7 +428,9 @@ final class Forms {
 	}
 
 	/**
-	 * Print a form widget.
+	 * Prints a form widget.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $name Setting or form identifier.
 	 * @return void
@@ -339,10 +440,12 @@ final class Forms {
 	}
 
 	/**
-	 * Build escaped markup and enqueue widget assets.
+	 * Builds escaped markup and enqueue widget assets.
+	 *
+	 * @since 1.0.0
 	 *
 	 * @param string $name Setting or form identifier.
-	 * @return string
+	 * @return string Escaped widget markup or a service notice.
 	 */
 	private static function widget( string $name ): string {
 		if ( ! Config::ready() ) {

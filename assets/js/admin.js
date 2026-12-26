@@ -1,8 +1,22 @@
+/**
+ * @file Manages settings, key verification and Turnstile previews.
+ *
+ * @since 1.0.0
+ */
+
 (() => {
 	'use strict';
 	const root = document.querySelector('.wrap.olympusguard');
 	if (!root) return;
 	const ui = window.OlympusGuard;
+
+	const previewButton = root.querySelector('[data-load-preview]');
+	let previewsEnabled = !previewButton;
+	if (previewButton) previewButton.onclick = () => {
+		previewsEnabled = true;
+		previewButton.hidden = true;
+		root.dispatchEvent(new Event('olympusguard-preview'));
+	};
 
 	const recovery = root.querySelector('#recovery');
 	if (recovery) {
@@ -10,6 +24,11 @@
 		details.forEach(item => item.addEventListener('toggle', () => {
 			if (item.open) details.forEach(other => { if (other !== item) other.open = false; });
 		}));
+		/**
+		 * Opens and focuses the recovery instructions for a direct link.
+		 *
+		 * @since 1.0.0
+		 */
 		const openRecovery = () => {
 			if (location.hash !== '#recovery') return;
 			recovery.open = true;
@@ -26,6 +45,15 @@
 		};
 	}
 
+	/**
+	 * Posts settings data using the current WordPress REST nonce.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param {string} url REST endpoint.
+	 * @param {Object} body JSON request fields.
+	 * @return {Promise<Object>} Parsed response. Rejects on request or API errors.
+	 */
 	async function post(url, body) {
 		let response, data;
 		const controller = new AbortController();
@@ -44,6 +72,14 @@
 		return data;
 	}
 
+	/**
+	 * Maps a Turnstile error code to a translated administrator message.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param {string|number} code Widget error code.
+	 * @return {string} Message for the verification status.
+	 */
 	function widgetMessage(code) {
 		switch (String(code)) {
 			case '110100':
@@ -63,6 +99,13 @@
 		}
 	}
 
+	/**
+	 * Connects a settings card to its controls and save action.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param {HTMLElement} card Settings panel.
+	 */
 	function initialize(card) {
 		const $ = selector => card.querySelector(selector);
 		const page = card.dataset.page;
@@ -75,29 +118,95 @@
 		const challenge = $('[data-challenge]');
 		const feedback = $('[data-feedback]');
 		const secret = $('[name="secret"]');
-		const savedSecret = $('[data-saved-secret]');
+		const eye = $('[data-eye]');
+		const showLabel = eye?.getAttribute('aria-label');
+		const mask = '••••••••••••••••';
+		let displayingSaved = secret?.dataset.stored === '1';
+		let revealRequest = 0;
+		/**
+		 * Cancels pending reveals and restores the mask for a saved secret.
+		 *
+		 * @since 1.0.0
+		 */
+		function maskSecret() {
+			revealRequest++;
+			secret.type = 'password';
+			if (displayingSaved) secret.value = mask;
+			if (eye) {
+				eye.setAttribute('aria-label', showLabel);
+				eye.firstElementChild.className = 'dashicons dashicons-visibility';
+			}
+		}
 		const preview = $('[data-preview]');
 		const previewStatus = $('[data-preview-status]');
 		const previewMessage = $('[data-preview-message]');
 		const errorPreview = page === 'message';
+		const attempts = card.querySelector('[name="rate_per_minute"]');
+		// Allow an empty field during editing and enforce whole numbers on input and paste.
+		if (attempts) {
+			let lastDigits = attempts.value;
+			attempts.addEventListener('beforeinput', event => {
+				if (event.data && /[^0-9]/.test(event.data)) event.preventDefault();
+			});
+			attempts.addEventListener('input', () => {
+				if (/^[0-9]*$/.test(attempts.value)) lastDigits = attempts.value;
+				else attempts.value = lastDigits;
+			});
+		}
+		/**
+		 * Reads the current card values. An empty secret tells WordPress to reuse the saved key.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @return {Object} Settings keyed by field name.
+		 */
 		const snapshot = () => Object.fromEntries(fields.filter(field => field.type !== 'radio' || field.checked)
-			.map(field => [field.name, field.type === 'checkbox' ? field.checked : field.value]));
+			.map(field => [field.name, field.type === 'checkbox' ? field.checked : field === attempts ? Number(field.value) : field === secret && displayingSaved ? '' : field.value]));
 
 		let initial = snapshot(), grant = '', running = false, saving = false, generation = 0;
 		let widget, timer, persisted = status?.classList.contains('olympusguard-ok');
+		/**
+		 * Checks whether the credential fields changed since the last save.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param {Object} values Current card values.
+		 * @return {boolean} Whether the keys changed.
+		 */
 		const keysChanged = values => values.site !== initial.site || values.secret !== initial.secret;
+		/**
+		 * Checks for edited fields or a pending verification grant.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @return {boolean} Whether the card has unsaved changes.
+		 */
 		const dirty = () => !!grant || JSON.stringify(initial) !== JSON.stringify(snapshot());
 
+		/**
+		 * Updates the unsaved indicator and control availability.
+		 *
+		 * @since 1.0.0
+		 */
 		function refresh() {
 			const values = snapshot();
 			const unsaved = dirty();
 			$('[data-dirty]').hidden = !unsaved;
-			save.disabled = saving || running || !unsaved || (keysChanged(values) && !grant);
+			save.disabled = saving || running || (attempts && (!attempts.validity.valid || !Number.isSafeInteger(values.rate_per_minute))) || !unsaved || (keysChanged(values) && !grant);
 			if (!verify) return;
+			if (eye) eye.disabled = saving || running;
 			verify.disabled = saving || running || verify.dataset.disabled === '1' || !values.site.trim() ||
-				(!values.secret.trim() && !initial.secret);
+				(!values.secret.trim() && secret.dataset.stored !== '1');
 		}
 
+		/**
+		 * Displays the key verification status.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param {string} message Status text.
+		 * @param {string} [state] Optional success or error style.
+		 */
 		function notice(message, state = '') {
 			status.textContent = message;
 			status.classList.toggle('olympusguard-ok', state === 'success');
@@ -105,6 +214,11 @@
 			status.hidden = false;
 		}
 
+		/**
+		 * Clears the active timer and removes the current challenge or preview.
+		 *
+		 * @since 1.0.0
+		 */
 		function removeWidget() {
 			clearTimeout(timer);
 			const oldWidget = widget;
@@ -115,7 +229,19 @@
 			catch { /* Turnstile may already have removed the widget. */ }
 		}
 
+		/**
+		 * Renders the latest preview and ignores superseded load requests.
+		 *
+		 * @since 1.0.0
+		 *
+		 * @param {Object} settings Widget appearance.
+		 * @param {string} settings.theme Color scheme.
+		 * @param {string} settings.size Turnstile size identifier.
+		 * @param {string} settings.language Widget language.
+		 * @return {Promise<void>} Resolves after the preview attempt.
+		 */
 		async function renderPreview({theme, size, language}) {
+			if (!previewsEnabled) return;
 			const id = ++generation;
 			removeWidget();
 			preview.dataset.size = size;
@@ -138,6 +264,42 @@
 			} catch { showError(); }
 		}
 
+		if (eye) {
+			secret.addEventListener('focus', () => {
+				if (displayingSaved && secret.type === 'password') secret.select();
+			});
+			secret.addEventListener('input', () => {
+				revealRequest++;
+				if (displayingSaved && secret.type === 'password') secret.value = secret.value.replaceAll('•', '');
+				displayingSaved = false;
+			});
+			secret.addEventListener('blur', () => {
+				if (!secret.value && secret.dataset.stored === '1') {
+					displayingSaved = true;
+					maskSecret();
+				}
+			});
+			eye.onclick = async () => {
+				if (secret.type === 'text') return maskSecret();
+				const id = ++revealRequest;
+				if (displayingSaved) {
+					try {
+						const result = await post(ui.reveal, {});
+						if (id !== revealRequest || saving || running) return;
+						if (!result.secret) throw new Error(ui.failed);
+						secret.value = result.secret;
+					} catch (error) {
+						feedback.textContent = error.message;
+						return;
+					}
+				}
+				secret.type = 'text';
+				eye.setAttribute('aria-label', eye.dataset.hide);
+				eye.firstElementChild.className = 'dashicons dashicons-hidden';
+			};
+			window.addEventListener('pagehide', maskSecret);
+		}
+
 		if (verify) verify.onclick = async () => {
 			if (running || saving) return;
 			const id = ++generation;
@@ -149,6 +311,14 @@
 			notice(ui.verifying);
 			refresh();
 
+			/**
+			 * Completes the current verification attempt and schedules grant expiry on success.
+			 *
+			 * @since 1.0.0
+			 *
+			 * @param {string} message Status text.
+			 * @param {string} [proof] Single-use grant returned by WordPress.
+			 */
 			const finish = (message, proof = '') => {
 				if (id !== generation) return;
 				generation++;
@@ -249,8 +419,9 @@
 					persisted = true;
 					notice(ui.verified, 'success');
 					$('[name="site"]').value = data.site;
-					secret.value = data.secret;
-					if (savedSecret) savedSecret.hidden = false;
+					secret.dataset.stored = '1';
+					displayingSaved = true;
+					maskSecret();
 				}
 				grant = '';
 				initial = snapshot();
@@ -258,8 +429,7 @@
 					root.dispatchEvent(new CustomEvent('olympusguard-appearance-saved', {detail: initial}));
 				}
 				feedback.textContent = page === 'message' ? ui.messageSaved : ui.saved;
-				// A blank submission reuses the server's saved key. Reload to read its current value.
-				if (savedKeys && !data.secret) window.location.reload();
+
 			} catch (error) { feedback.textContent = error.message; }
 			finally {
 				enabled.forEach(field => { field.disabled = false; });
@@ -272,6 +442,7 @@
 			if (dirty()) { event.preventDefault(); event.returnValue = ''; }
 		});
 		refresh();
+		if (preview) root.addEventListener('olympusguard-preview', () => renderPreview(errorPreview ? preview.dataset : snapshot()));
 		if (errorPreview) {
 			renderPreview(preview.dataset);
 			root.addEventListener('olympusguard-appearance-saved', event => renderPreview(event.detail));

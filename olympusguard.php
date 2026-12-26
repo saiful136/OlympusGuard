@@ -7,8 +7,8 @@
  * Author URI: https://profiles.wordpress.org/saiful136/
  * Requires at least: 6.5
  * Requires PHP: 8.1
- * License: GPL-2.0-or-later
- * License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ * License: GPLv3 or later
+ * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: olympusguard
  *
  * @package OlympusGuard
@@ -20,7 +20,17 @@ namespace OlympusGuard;
 
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Identifies the main plugin file for URLs and lifecycle hooks.
+ *
+ * @since 1.0.0
+ */
 define( 'OLYMPUSGUARD_FILE', __FILE__ );
+/**
+ * Specifies the release version used for public assets.
+ *
+ * @since 1.0.0
+ */
 define( 'OLYMPUSGUARD_VERSION', '1.0.0' );
 
 require_once __DIR__ . '/includes/class-config.php';
