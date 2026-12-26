@@ -1,4 +1,4 @@
-=== OlympusGuard – CAPTCHA & Spam Protection with Cloudflare Turnstile ===
+=== OlympusGuard ===
 Contributors: saiful136
 Tags: Cloudflare Turnstile, turnstile, captcha, spam protection, reCAPTCHA 
 Requires at least: 6.5
