@@ -49,7 +49,7 @@ When login protection is on, XML-RPC clients need a WordPress Application Passwo
 
 == 🛡️ Prevent WordPress Comment Spam ==
 
-Website visitors will be have to pass Turnstile for new comments posted through the standard WordPress comment form or the WordPress REST API. You can let signed-in users skip the challenge.
+Website visitors will have to pass Turnstile for new comments posted through the standard WordPress comment form or the WordPress REST API. You can let signed-in users skip the challenge.
 
 == 🔒 Protect password-protected posts ==
 
@@ -176,7 +176,7 @@ For the full setup process, visit the [Cloudflare Turnstile documentation](https
 
 = Can I test the Turnstile protection without using my real keys? =
 
-You can test Cloudflare Turnstile protection using with Cloudflare's test keys. You can find the test keys in the [Turnstile Test Key page](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
+You can test Cloudflare Turnstile protection using Cloudflare's test keys. You can find the test keys in the [Turnstile Test Key page](https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
 
 = Do I need to use Cloudflare CDN to use OlympusGuard? =
 
